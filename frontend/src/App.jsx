@@ -1,11 +1,14 @@
 import { AppRouter } from '@/app/AppRouter.jsx'
 import { AuthProvider } from '@/features/auth/context/AuthProvider.jsx'
+import { ThemeProvider } from '@/shared/theme/ThemeProvider.jsx'
 
 function App() {
   return (
-    <AuthProvider>
-      <AppRouter />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <AppRouter />
+      </AuthProvider>
+    </ThemeProvider>
   )
 }
 

@@ -7,6 +7,7 @@
   --color-bg-surface: var(--bg-surface);
   --color-bg-elevated: var(--bg-elevated);
   --color-bg-hover: var(--bg-hover);
+  --color-glass-surface: var(--glass-surface);
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
@@ -33,6 +34,7 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   button,
@@ -51,4 +53,28 @@
 .touch-target {
   min-height: var(--touch-target-min);
   min-width: var(--touch-target-min);
+}
+
+/* Atmósfera dorada sutil superior */
+.bg-ambient-glow {
+  background-image:
+    radial-gradient(ellipse 75% 40% at 50% -10%, var(--glow-ambient), transparent 70%),
+    radial-gradient(circle at 90% 10%, var(--glow-ambient), transparent 40%);
+  background-repeat: no-repeat;
+}
+
+/* Patrón diagonal sutil para bloques de descanso / bloqueo */
+.bg-break-pattern {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 10px,
+    var(--break-stripe-bg) 10px,
+    var(--break-stripe-bg) 12px
+  );
+}
+
+/* Sombra elevada adaptada al tema activo */
+.shadow-elevated {
+  box-shadow: var(--shadow-elevated);
 }

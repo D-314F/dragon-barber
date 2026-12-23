@@ -3,15 +3,25 @@ import clsx from 'clsx'
 import {
   CalendarClock,
   Clock,
-  Power,
+  Plus,
   Trash2,
   UserPlus,
   Users,
-  X,
 } from 'lucide-react'
 import { AppLayout } from '@/app/AppLayout.jsx'
 import { useAuth } from '@/features/auth/hooks/useAuth.js'
-import { Button, Card, Input, Select } from '@/shared/ui/index.js'
+import {
+  Avatar,
+  Button,
+  Card,
+  ConfirmDialog,
+  IconButton,
+  Input,
+  Modal,
+  SearchField,
+  Select,
+  StatusSwitch,
+} from '@/shared/ui/index.js'
 import {
   createBarberRequest,
   createScheduleRequest,
@@ -54,6 +64,7 @@ export function BarbersPage() {
   const isAdmin = user?.role === 'admin'
 
   const [barbers, setBarbers] = useState([])
+  const [searchQuery, setSearchQuery] = useState('')
   const [selectedBarberId, setSelectedBarberId] = useState(null)
   const [loadingBarbers, setLoadingBarbers] = useState(true)
   const [barbersError, setBarbersError] = useState('')
@@ -65,8 +76,8 @@ export function BarbersPage() {
   const [detailError, setDetailError] = useState('')
   const [feedbackMessage, setFeedbackMessage] = useState('')
 
-  // Formulario nuevo barbero
-  const [showNewBarberForm, setShowNewBarberForm] = useState(false)
+  // Modal nuevo barbero
+  const [isBarberModalOpen, setIsBarberModalOpen] = useState(false)
   const [barberForm, setBarberForm] = useState({
     fullName: '',
     email: '',
@@ -76,7 +87,8 @@ export function BarbersPage() {
   const [barberFormErrors, setBarberFormErrors] = useState({})
   const [savingBarber, setSavingBarber] = useState(false)
 
-  // Formulario nuevo turno
+  // Modal nuevo turno
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false)
   const [scheduleForm, setScheduleForm] = useState({
     dayOfWeek: '1',
     startTime: '09:00',
@@ -85,7 +97,8 @@ export function BarbersPage() {
   const [scheduleFormErrors, setScheduleFormErrors] = useState({})
   const [savingSchedule, setSavingSchedule] = useState(false)
 
-  // Formulario nuevo bloqueo
+  // Modal nuevo bloqueo
+  const [isTimeOffModalOpen, setIsTimeOffModalOpen] = useState(false)
   const [timeOffForm, setTimeOffForm] = useState({
     startAt: '',
     endAt: '',
@@ -94,8 +107,19 @@ export function BarbersPage() {
   const [timeOffFormErrors, setTimeOffFormErrors] = useState({})
   const [savingTimeOff, setSavingTimeOff] = useState(false)
 
-  const [updatingStatusId, setUpdatingStatusId] = useState(null)
-  const [deletingItemId, setDeletingItemId] = useState(null)
+  // Diálogo de confirmación para acciones sensibles
+  const [confirmState, setConfirmState] = useState(null)
+  const [confirmLoading, setConfirmLoading] = useState(false)
+
+  const filteredBarbers = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase()
+    if (!query) return barbers
+    return barbers.filter(
+      (b) =>
+        b.fullName.toLowerCase().includes(query) ||
+        b.email.toLowerCase().includes(query)
+    )
+  }, [barbers, searchQuery])
 
   const selectedBarber = useMemo(
     () => barbers.find((b) => b.id === selectedBarberId) ?? null,
@@ -104,6 +128,16 @@ export function BarbersPage() {
 
   const canEditSelected =
     Boolean(selectedBarber) && (isAdmin || selectedBarber.id === user?.id)
+
+  const schedulesByDay = useMemo(() => {
+    const grouped = new Map(DAY_OPTIONS.map((d) => [d.value, []]))
+    for (const item of schedules) {
+      const bucket = grouped.get(item.dayOfWeek) || []
+      bucket.push(item)
+      grouped.set(item.dayOfWeek, bucket)
+    }
+    return grouped
+  }, [schedules])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -161,6 +195,17 @@ export function BarbersPage() {
     setDetailError('')
   }
 
+  function openScheduleModalForDay(dayValue) {
+    setScheduleForm({
+      dayOfWeek: String(dayValue),
+      startTime: '09:00',
+      endTime: '13:00',
+    })
+    setScheduleFormErrors({})
+    setDetailError('')
+    setIsScheduleModalOpen(true)
+  }
+
   async function handleCreateBarber(event) {
     event.preventDefault()
     setBarberFormErrors({})
@@ -176,38 +221,15 @@ export function BarbersPage() {
     try {
       const { barber } = await createBarberRequest(parsed.data)
       setBarbers((prev) => [barber, ...prev])
+      setLoadingDetail(true)
       setSelectedBarberId(barber.id)
       setBarberForm({ fullName: '', email: '', phone: '', password: '' })
-      setShowNewBarberForm(false)
+      setIsBarberModalOpen(false)
       flashSuccess(`Barbero "${barber.fullName}" registrado correctamente.`)
     } catch (error) {
       setBarbersError(error.message || 'No se pudo registrar el barbero')
     } finally {
       setSavingBarber(false)
-    }
-  }
-
-  async function handleToggleStatus(barber) {
-    setUpdatingStatusId(barber.id)
-    setBarbersError('')
-    try {
-      const { barber: updated } = await updateBarberStatusRequest(barber.id, !barber.isActive)
-      setBarbers((prev) =>
-        prev.map((item) =>
-          item.id === updated.id
-            ? { ...item, isActive: updated.isActive }
-            : item
-        )
-      )
-      flashSuccess(
-        updated.isActive
-          ? `${updated.fullName} activado.`
-          : `${updated.fullName} desactivado.`
-      )
-    } catch (error) {
-      setBarbersError(error.message || 'No se pudo actualizar el estado')
-    } finally {
-      setUpdatingStatusId(null)
     }
   }
 
@@ -241,35 +263,12 @@ export function BarbersPage() {
             : b
         )
       )
-      flashSuccess('Turno semanal agregado correctamente.')
+      setIsScheduleModalOpen(false)
+      flashSuccess(`Turno agregado el ${DAY_LABELS[schedule.dayOfWeek]} (${schedule.startTime} – ${schedule.endTime}).`)
     } catch (error) {
       setDetailError(error.message || 'No se pudo agregar el turno')
     } finally {
       setSavingSchedule(false)
-    }
-  }
-
-  async function handleDeleteSchedule(scheduleId) {
-    if (!selectedBarberId) return
-    setDeletingItemId(scheduleId)
-    setDetailError('')
-    setFeedbackMessage('')
-
-    try {
-      await deleteScheduleRequest(selectedBarberId, scheduleId)
-      setSchedules((prev) => prev.filter((item) => item.id !== scheduleId))
-      setBarbers((prev) =>
-        prev.map((b) =>
-          b.id === selectedBarberId
-            ? { ...b, schedulesCount: Math.max(0, b.schedulesCount - 1) }
-            : b
-        )
-      )
-      flashSuccess('Turno eliminado.')
-    } catch (error) {
-      setDetailError(error.message || 'No se pudo eliminar el turno')
-    } finally {
-      setDeletingItemId(null)
     }
   }
 
@@ -308,6 +307,7 @@ export function BarbersPage() {
         )
       }
       setTimeOffForm({ startAt: '', endAt: '', reason: '' })
+      setIsTimeOffModalOpen(false)
       flashSuccess('Bloqueo / descanso registrado correctamente.')
     } catch (error) {
       setDetailError(error.message || 'No se pudo registrar el bloqueo')
@@ -316,65 +316,91 @@ export function BarbersPage() {
     }
   }
 
-  async function handleDeleteTimeOff(item) {
-    if (!selectedBarberId) return
-    setDeletingItemId(item.id)
+  async function executeConfirmedAction() {
+    if (!confirmState) return
+    setConfirmLoading(true)
     setDetailError('')
-    setFeedbackMessage('')
+    setBarbersError('')
 
     try {
-      await deleteTimeOffRequest(selectedBarberId, item.id)
-      setTimeOffList((prev) => prev.filter((entry) => entry.id !== item.id))
-      if (new Date(item.endAt) >= new Date()) {
+      if (confirmState.type === 'toggle-status') {
+        const barber = confirmState.payload
+        const { barber: updated } = await updateBarberStatusRequest(barber.id, !barber.isActive)
+        setBarbers((prev) =>
+          prev.map((item) =>
+            item.id === updated.id ? { ...item, isActive: updated.isActive } : item
+          )
+        )
+        flashSuccess(
+          updated.isActive ? `${updated.fullName} activado.` : `${updated.fullName} desactivado.`
+        )
+      } else if (confirmState.type === 'delete-schedule') {
+        const item = confirmState.payload
+        await deleteScheduleRequest(selectedBarberId, item.id)
+        setSchedules((prev) => prev.filter((s) => s.id !== item.id))
         setBarbers((prev) =>
           prev.map((b) =>
             b.id === selectedBarberId
-              ? { ...b, upcomingTimeOffCount: Math.max(0, b.upcomingTimeOffCount - 1) }
+              ? { ...b, schedulesCount: Math.max(0, b.schedulesCount - 1) }
               : b
           )
         )
+        flashSuccess('Turno eliminado.')
+      } else if (confirmState.type === 'delete-time-off') {
+        const item = confirmState.payload
+        await deleteTimeOffRequest(selectedBarberId, item.id)
+        setTimeOffList((prev) => prev.filter((t) => t.id !== item.id))
+        if (new Date(item.endAt) >= new Date()) {
+          setBarbers((prev) =>
+            prev.map((b) =>
+              b.id === selectedBarberId
+                ? { ...b, upcomingTimeOffCount: Math.max(0, b.upcomingTimeOffCount - 1) }
+                : b
+            )
+          )
+        }
+        flashSuccess('Bloqueo eliminado.')
       }
-      flashSuccess('Bloqueo eliminado.')
+      setConfirmState(null)
     } catch (error) {
-      setDetailError(error.message || 'No se pudo eliminar el bloqueo')
+      if (confirmState.type === 'toggle-status') {
+        setBarbersError(error.message || 'No se pudo actualizar el estado')
+      } else {
+        setDetailError(error.message || 'No se pudo completar la acción')
+      }
+      setConfirmState(null)
     } finally {
-      setDeletingItemId(null)
+      setConfirmLoading(false)
     }
   }
 
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-text-primary">
+        {/* Encabezado */}
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-primary">
+              Gestión de Equipo
+            </p>
+            <h1 className="font-display text-2xl font-bold tracking-wide text-text-primary sm:text-3xl">
               Barberos y Horarios
             </h1>
-            <p className="mt-1 text-sm text-text-muted">
-              Administra el equipo, los turnos semanales (incluidos turnos partidos) y los descansos o bloqueos puntuales.
+            <p className="text-sm text-text-muted">
+              Configura turnos partidos y descansos en máximo 2 clics desde la cuadrícula semanal.
             </p>
           </div>
 
           {isAdmin && (
             <Button
-              variant={showNewBarberForm ? 'secondary' : 'primary'}
               onClick={() => {
-                setShowNewBarberForm((prev) => !prev)
                 setBarberFormErrors({})
                 setBarbersError('')
+                setIsBarberModalOpen(true)
               }}
             >
-              {showNewBarberForm ? (
-                <>
-                  <X className="h-4 w-4" aria-hidden="true" />
-                  <span>Cerrar formulario</span>
-                </>
-              ) : (
-                <>
-                  <UserPlus className="h-4 w-4" aria-hidden="true" />
-                  <span>Nuevo barbero</span>
-                </>
-              )}
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              <span>Nuevo barbero</span>
             </Button>
           )}
         </div>
@@ -388,86 +414,42 @@ export function BarbersPage() {
           </div>
         )}
 
-        {isAdmin && showNewBarberForm && (
-          <Card accent className="space-y-4">
-            <h2 className="text-lg font-semibold text-text-primary">
-              Registrar nuevo barbero
-            </h2>
-            <form onSubmit={handleCreateBarber} noValidate className="grid gap-4 sm:grid-cols-2">
-              <Input
-                label="Nombre completo"
-                value={barberForm.fullName}
-                onChange={(e) => setBarberForm((p) => ({ ...p, fullName: e.target.value }))}
-                error={barberFormErrors.fullName}
-                placeholder="Ej. Santiago Ríos"
-                required
-              />
-              <Input
-                label="Correo electrónico"
-                type="email"
-                value={barberForm.email}
-                onChange={(e) => setBarberForm((p) => ({ ...p, email: e.target.value }))}
-                error={barberFormErrors.email}
-                placeholder="santiago@dragonbarber.com"
-                required
-              />
-              <Input
-                label="Teléfono (opcional)"
-                type="tel"
-                value={barberForm.phone}
-                onChange={(e) => setBarberForm((p) => ({ ...p, phone: e.target.value }))}
-                error={barberFormErrors.phone}
-                placeholder="+57 300 000 0000"
-              />
-              <Input
-                label="Contraseña inicial"
-                type="password"
-                value={barberForm.password}
-                onChange={(e) => setBarberForm((p) => ({ ...p, password: e.target.value }))}
-                error={barberFormErrors.password}
-                placeholder="Mínimo 8 caracteres"
-                required
-              />
-              <div className="sm:col-span-2 flex justify-end gap-3 pt-2">
-                <Button
-                  variant="secondary"
-                  onClick={() => setShowNewBarberForm(false)}
-                >
-                  Cancelar
-                </Button>
-                <Button type="submit" isLoading={savingBarber}>
-                  Guardar barbero
-                </Button>
-              </div>
-            </form>
-          </Card>
-        )}
-
-        <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
+        <div className="grid gap-6 xl:grid-cols-[320px_1fr]">
+          {/* Columna de equipo */}
           <Card className="space-y-4 h-fit">
-            <div className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-brand-primary" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-text-primary">
-                Equipo ({barbers.length})
-              </h2>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Users className="h-5 w-5 text-brand-primary" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-text-primary">
+                  Equipo ({barbers.length})
+                </h2>
+              </div>
             </div>
 
+            <SearchField
+              label="Buscar barbero"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onClear={() => setSearchQuery('')}
+              placeholder="Buscar por nombre o correo..."
+            />
+
             {loadingBarbers ? (
-              <p className="py-6 text-center text-sm text-text-muted">Cargando barberos...</p>
-            ) : barbers.length === 0 ? (
-              <div className="rounded-xl border border-border-subtle bg-bg-elevated p-6 text-center space-y-2">
+              <p className="py-8 text-center text-sm text-text-muted">Cargando equipo...</p>
+            ) : filteredBarbers.length === 0 ? (
+              <div className="rounded-xl border border-border-subtle bg-bg-elevated p-6 text-center space-y-1.5">
                 <p className="text-sm font-medium text-text-secondary">
-                  Aún no hay barberos registrados
+                  {searchQuery ? 'Sin coincidencias' : 'Aún no hay barberos'}
                 </p>
-                {isAdmin && (
-                  <p className="text-xs text-text-muted">
-                    Usa el botón &ldquo;Nuevo barbero&rdquo; para crear el primero.
-                  </p>
-                )}
+                <p className="text-xs text-text-muted">
+                  {searchQuery
+                    ? 'Intenta con otro nombre o limpia la búsqueda.'
+                    : 'Crea el primer barbero con el botón "Nuevo barbero".'}
+                </p>
               </div>
             ) : (
               <ul className="space-y-3">
-                {barbers.map((barber) => {
+                {filteredBarbers.map((barber) => {
                   const isSelected = barber.id === selectedBarberId
                   return (
                     <li key={barber.id}>
@@ -482,34 +464,30 @@ export function BarbersPage() {
                           setFeedbackMessage('')
                         }}
                         className={clsx(
-                          'touch-target w-full rounded-xl border p-4 text-left transition-colors cursor-pointer space-y-2',
+                          'touch-target w-full rounded-xl border p-4 text-left transition-colors cursor-pointer flex items-center gap-3',
                           isSelected
                             ? 'border-border-brand bg-brand-subtle'
                             : 'border-border-subtle bg-bg-elevated hover:bg-bg-hover'
                         )}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-text-primary truncate">
-                            {barber.fullName}
-                          </span>
-                          <span
-                            className={clsx(
-                              'shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium',
-                              barber.isActive
-                                ? 'bg-status-success/15 text-status-success'
-                                : 'bg-status-danger/15 text-status-danger'
-                            )}
-                          >
-                            {barber.isActive ? 'Activo' : 'Inactivo'}
-                          </span>
-                        </div>
-
-                        <p className="text-xs text-text-muted truncate">{barber.email}</p>
-
-                        <div className="flex items-center gap-3 text-xs text-text-secondary">
-                          <span>{barber.schedulesCount} turnos</span>
-                          <span>·</span>
-                          <span>{barber.upcomingTimeOffCount} bloqueos</span>
+                        <Avatar name={barber.fullName} size="md" active={isSelected} />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-sm text-text-primary truncate">
+                              {barber.fullName}
+                            </span>
+                            <span
+                              className={clsx(
+                                'h-2.5 w-2.5 shrink-0 rounded-full',
+                                barber.isActive ? 'bg-status-success' : 'bg-status-danger'
+                              )}
+                              title={barber.isActive ? 'Activo' : 'Inactivo'}
+                            />
+                          </div>
+                          <p className="text-xs text-text-muted truncate">{barber.email}</p>
+                          <p className="text-xs text-text-secondary">
+                            {barber.schedulesCount} turnos · {barber.upcomingTimeOffCount} bloqueos
+                          </p>
                         </div>
                       </button>
                     </li>
@@ -519,83 +497,125 @@ export function BarbersPage() {
             )}
           </Card>
 
-          <Card className="space-y-6">
+          {/* Panel de detalle del barbero */}
+          <Card accent className="space-y-6">
             {!selectedBarber ? (
-              <div className="py-12 text-center space-y-2">
+              <div className="py-16 text-center space-y-3">
                 <CalendarClock className="mx-auto h-10 w-10 text-text-muted" aria-hidden="true" />
                 <p className="text-sm text-text-muted">
-                  Selecciona un barbero para ver y gestionar sus horarios.
+                  Selecciona un barbero para ver su cuadrícula semanal y descansos.
                 </p>
               </div>
             ) : (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle pb-4">
-                  <div>
-                    <h2 className="text-xl font-semibold text-text-primary">
-                      {selectedBarber.fullName}
-                    </h2>
-                    <p className="text-sm text-text-muted">
-                      {selectedBarber.email}
-                      {selectedBarber.phone ? ` · ${selectedBarber.phone}` : ''}
-                    </p>
+                {/* Cabecera del barbero */}
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle pb-5">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <Avatar name={selectedBarber.fullName} size="lg" active />
+                    <div className="min-w-0 space-y-0.5">
+                      <h2 className="font-display text-xl font-bold tracking-wide text-text-primary truncate">
+                        {selectedBarber.fullName}
+                      </h2>
+                      <p className="text-sm text-text-muted truncate">
+                        {selectedBarber.email}
+                        {selectedBarber.phone ? ` · ${selectedBarber.phone}` : ''}
+                      </p>
+                    </div>
                   </div>
 
                   {isAdmin && (
-                    <Button
-                      variant={selectedBarber.isActive ? 'danger' : 'secondary'}
-                      isLoading={updatingStatusId === selectedBarber.id}
-                      onClick={() => handleToggleStatus(selectedBarber)}
-                    >
-                      <Power className="h-4 w-4" aria-hidden="true" />
-                      <span>{selectedBarber.isActive ? 'Desactivar' : 'Activar'}</span>
-                    </Button>
+                    <StatusSwitch
+                      checked={selectedBarber.isActive}
+                      label={
+                        selectedBarber.isActive
+                          ? `Desactivar a ${selectedBarber.fullName}`
+                          : `Activar a ${selectedBarber.fullName}`
+                      }
+                      onChange={() =>
+                        setConfirmState({
+                          type: 'toggle-status',
+                          payload: selectedBarber,
+                          title: selectedBarber.isActive
+                            ? 'Desactivar barbero'
+                            : 'Activar barbero',
+                          message: selectedBarber.isActive
+                            ? `¿Deseas desactivar a ${selectedBarber.fullName}? No aparecerá disponible para nuevas citas hasta que lo reactives.`
+                            : `¿Deseas activar nuevamente a ${selectedBarber.fullName}?`,
+                          confirmLabel: selectedBarber.isActive ? 'Desactivar' : 'Activar',
+                          variant: selectedBarber.isActive ? 'danger' : 'primary',
+                        })
+                      }
+                    />
                   )}
                 </div>
 
-                <div
-                  role="tablist"
-                  aria-label="Configuración de disponibilidad"
-                  className="grid grid-cols-2 gap-2 rounded-xl bg-bg-elevated p-1 border border-border-subtle"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'schedules'}
-                    onClick={() => {
-                      setActiveTab('schedules')
-                      setDetailError('')
-                      setFeedbackMessage('')
-                    }}
-                    className={clsx(
-                      'touch-target inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors cursor-pointer',
-                      activeTab === 'schedules'
-                        ? 'bg-brand-primary text-text-on-brand font-semibold'
-                        : 'text-text-secondary hover:text-text-primary'
-                    )}
+                {/* Tabs + CTA rápido */}
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div
+                    role="tablist"
+                    aria-label="Configuración de disponibilidad"
+                    className="grid w-full sm:w-auto sm:inline-grid grid-cols-2 gap-1.5 rounded-xl border border-border-subtle bg-bg-elevated p-1"
                   >
-                    <Clock className="h-4 w-4" aria-hidden="true" />
-                    <span>Turnos semanales</span>
-                  </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === 'schedules'}
+                      onClick={() => {
+                        setActiveTab('schedules')
+                        setDetailError('')
+                        setFeedbackMessage('')
+                      }}
+                      className={clsx(
+                        'touch-target inline-flex items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors cursor-pointer',
+                        activeTab === 'schedules'
+                          ? 'bg-brand-primary text-text-on-brand font-semibold'
+                          : 'text-text-secondary hover:text-text-primary'
+                      )}
+                    >
+                      <Clock className="h-4 w-4" aria-hidden="true" />
+                      <span>Turnos</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'time-off'}
-                    onClick={() => {
-                      setActiveTab('time-off')
-                      setDetailError('')
-                      setFeedbackMessage('')
-                    }}
-                    className={clsx(
-                      'touch-target inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors cursor-pointer',
-                      activeTab === 'time-off'
-                        ? 'bg-brand-primary text-text-on-brand font-semibold'
-                        : 'text-text-secondary hover:text-text-primary'
-                    )}
-                  >
-                    <CalendarClock className="h-4 w-4" aria-hidden="true" />
-                    <span>Bloqueos y descansos</span>
-                  </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === 'time-off'}
+                      onClick={() => {
+                        setActiveTab('time-off')
+                        setDetailError('')
+                        setFeedbackMessage('')
+                      }}
+                      className={clsx(
+                        'touch-target inline-flex items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors cursor-pointer',
+                        activeTab === 'time-off'
+                          ? 'bg-brand-primary text-text-on-brand font-semibold'
+                          : 'text-text-secondary hover:text-text-primary'
+                      )}
+                    >
+                      <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                      <span>Bloqueos</span>
+                    </button>
+                  </div>
+
+                  {canEditSelected && activeTab === 'schedules' && (
+                    <Button onClick={() => openScheduleModalForDay(1)}>
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>Agregar turno</span>
+                    </Button>
+                  )}
+
+                  {canEditSelected && activeTab === 'time-off' && (
+                    <Button
+                      onClick={() => {
+                        setTimeOffFormErrors({})
+                        setDetailError('')
+                        setIsTimeOffModalOpen(true)
+                      }}
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>Registrar bloqueo</span>
+                    </Button>
+                  )}
                 </div>
 
                 {detailError && (
@@ -617,174 +637,129 @@ export function BarbersPage() {
                 )}
 
                 {loadingDetail ? (
-                  <p className="py-8 text-center text-sm text-text-muted">Cargando agenda...</p>
+                  <p className="py-10 text-center text-sm text-text-muted">Cargando agenda...</p>
                 ) : activeTab === 'schedules' ? (
-                  <div className="space-y-6">
-                    {canEditSelected && (
-                      <form
-                        onSubmit={handleCreateSchedule}
-                        noValidate
-                        className="grid gap-4 rounded-xl border border-border-subtle bg-bg-elevated p-4 sm:grid-cols-4 sm:items-end"
-                      >
-                        <Select
-                          label="Día"
-                          value={scheduleForm.dayOfWeek}
-                          onChange={(e) =>
-                            setScheduleForm((p) => ({ ...p, dayOfWeek: e.target.value }))
-                          }
-                          error={scheduleFormErrors.dayOfWeek}
+                  /* Cuadrícula semanal visual */
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                    {DAY_OPTIONS.map((day) => {
+                      const items = schedulesByDay.get(day.value) || []
+                      return (
+                        <div
+                          key={day.value}
+                          className="flex flex-col rounded-2xl border border-border-subtle bg-bg-elevated p-4 gap-3"
                         >
-                          {DAY_OPTIONS.map((day) => (
-                            <option key={day.value} value={day.value}>
+                          <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-2.5">
+                            <h3 className="text-sm font-semibold text-text-primary">
                               {day.label}
-                            </option>
-                          ))}
-                        </Select>
+                            </h3>
+                            <span className="rounded-full bg-bg-surface px-2.5 py-0.5 text-[11px] font-medium text-text-muted border border-border-subtle">
+                              {items.length}
+                            </span>
+                          </div>
 
-                        <Input
-                          label="Inicio"
-                          type="time"
-                          value={scheduleForm.startTime}
-                          onChange={(e) =>
-                            setScheduleForm((p) => ({ ...p, startTime: e.target.value }))
-                          }
-                          error={scheduleFormErrors.startTime}
-                          required
-                        />
-
-                        <Input
-                          label="Fin"
-                          type="time"
-                          value={scheduleForm.endTime}
-                          onChange={(e) =>
-                            setScheduleForm((p) => ({ ...p, endTime: e.target.value }))
-                          }
-                          error={scheduleFormErrors.endTime}
-                          required
-                        />
-
-                        <Button type="submit" isLoading={savingSchedule} className="w-full">
-                          Agregar turno
-                        </Button>
-                      </form>
-                    )}
-
-                    {schedules.length === 0 ? (
-                      <p className="py-6 text-center text-sm text-text-muted">
-                        Sin turnos configurados. Agrega uno arriba (puedes crear turnos partidos mañana/tarde).
-                      </p>
-                    ) : (
-                      <ul className="space-y-3">
-                        {schedules.map((item) => (
-                          <li
-                            key={item.id}
-                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-bg-elevated px-4 py-3"
-                          >
-                            <div className="flex items-center gap-3">
-                              <span className="rounded-lg bg-brand-subtle px-3 py-1.5 text-xs font-semibold text-brand-primary min-w-24 text-center">
-                                {DAY_LABELS[item.dayOfWeek]}
-                              </span>
-                              <span className="text-sm font-medium text-text-primary">
-                                {item.startTime} – {item.endTime}
-                              </span>
-                            </div>
-
-                            {canEditSelected && (
-                              <Button
-                                variant="danger"
-                                isLoading={deletingItemId === item.id}
-                                onClick={() => handleDeleteSchedule(item.id)}
-                                aria-label={`Eliminar turno ${DAY_LABELS[item.dayOfWeek]} ${item.startTime}-${item.endTime}`}
-                              >
-                                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                <span>Eliminar</span>
-                              </Button>
+                          <div className="flex-1 space-y-2.5">
+                            {items.length === 0 ? (
+                              <p className="rounded-xl border border-dashed border-border-subtle px-3 py-4 text-center text-xs text-text-muted">
+                                Día libre
+                              </p>
+                            ) : (
+                              items.map((item) => (
+                                <div
+                                  key={item.id}
+                                  className="flex items-center justify-between gap-2 rounded-xl border border-border-brand bg-brand-subtle pl-3 pr-1 py-1"
+                                >
+                                  <span className="text-sm font-semibold text-brand-primary tabular-nums">
+                                    {item.startTime} – {item.endTime}
+                                  </span>
+                                  {canEditSelected && (
+                                    <IconButton
+                                      label={`Eliminar turno ${day.label} ${item.startTime} a ${item.endTime}`}
+                                      variant="ghost"
+                                      onClick={() =>
+                                        setConfirmState({
+                                          type: 'delete-schedule',
+                                          payload: item,
+                                          title: 'Eliminar turno',
+                                          message: `¿Seguro que deseas eliminar el turno del ${day.label} (${item.startTime} – ${item.endTime})?`,
+                                          confirmLabel: 'Eliminar',
+                                          variant: 'danger',
+                                        })
+                                      }
+                                    >
+                                      <Trash2 className="h-4 w-4 text-status-danger" aria-hidden="true" />
+                                    </IconButton>
+                                  )}
+                                </div>
+                              ))
                             )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                          </div>
+
+                          {canEditSelected && (
+                            <Button
+                              variant="secondary"
+                              onClick={() => openScheduleModalForDay(day.value)}
+                              className="w-full"
+                            >
+                              <Plus className="h-4 w-4" aria-hidden="true" />
+                              <span>Turno</span>
+                            </Button>
+                          )}
+                        </div>
+                      )
+                    })}
                   </div>
                 ) : (
-                  <div className="space-y-6">
-                    {canEditSelected && (
-                      <form
-                        onSubmit={handleCreateTimeOff}
-                        noValidate
-                        className="grid gap-4 rounded-xl border border-border-subtle bg-bg-elevated p-4 sm:grid-cols-2"
-                      >
-                        <Input
-                          label="Desde"
-                          type="datetime-local"
-                          value={timeOffForm.startAt}
-                          onChange={(e) =>
-                            setTimeOffForm((p) => ({ ...p, startAt: e.target.value }))
-                          }
-                          error={timeOffFormErrors.startAt}
-                          required
-                        />
-
-                        <Input
-                          label="Hasta"
-                          type="datetime-local"
-                          value={timeOffForm.endAt}
-                          onChange={(e) =>
-                            setTimeOffForm((p) => ({ ...p, endAt: e.target.value }))
-                          }
-                          error={timeOffFormErrors.endAt}
-                          required
-                        />
-
-                        <Input
-                          label="Motivo (opcional)"
-                          type="text"
-                          placeholder="Ej. Almuerzo, permiso médico, capacitación"
-                          value={timeOffForm.reason}
-                          onChange={(e) =>
-                            setTimeOffForm((p) => ({ ...p, reason: e.target.value }))
-                          }
-                          error={timeOffFormErrors.reason}
-                          containerClassName="sm:col-span-2"
-                        />
-
-                        <div className="sm:col-span-2 flex justify-end">
-                          <Button type="submit" isLoading={savingTimeOff}>
-                            Registrar bloqueo
-                          </Button>
-                        </div>
-                      </form>
-                    )}
-
+                  /* Bloqueos y descansos con patrón diagonal */
+                  <div className="space-y-4">
                     {timeOffList.length === 0 ? (
-                      <p className="py-6 text-center text-sm text-text-muted">
-                        No hay bloqueos ni descansos puntuales registrados.
-                      </p>
+                      <div className="rounded-2xl border border-dashed border-border-subtle bg-bg-elevated bg-break-pattern p-10 text-center space-y-2">
+                        <CalendarClock className="mx-auto h-8 w-8 text-text-muted" aria-hidden="true" />
+                        <p className="text-sm font-medium text-text-secondary">
+                          Sin bloqueos ni descansos puntuales
+                        </p>
+                        <p className="text-xs text-text-muted">
+                          Úsalos para almuerzos, incapacidades o ausencias fuera del horario semanal.
+                        </p>
+                      </div>
                     ) : (
-                      <ul className="space-y-3">
+                      <ul className="grid gap-4 sm:grid-cols-2">
                         {timeOffList.map((item) => (
                           <li
                             key={item.id}
-                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-bg-elevated px-4 py-3"
+                            className="flex items-start justify-between gap-3 rounded-2xl border border-border-subtle bg-bg-elevated bg-break-pattern p-4"
                           >
-                            <div className="space-y-1">
-                              <p className="text-sm font-medium text-text-primary">
-                                {formatDateTime(item.startAt)} → {formatDateTime(item.endAt)}
+                            <div className="space-y-1.5 min-w-0">
+                              <span className="inline-block rounded-full bg-bg-surface border border-border-subtle px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
+                                Bloqueo
+                              </span>
+                              <p className="text-sm font-semibold text-text-primary">
+                                {formatDateTime(item.startAt)}
                               </p>
                               <p className="text-xs text-text-muted">
+                                Hasta: {formatDateTime(item.endAt)}
+                              </p>
+                              <p className="text-sm text-text-secondary pt-1">
                                 {item.reason || 'Sin motivo especificado'}
                               </p>
                             </div>
 
                             {canEditSelected && (
-                              <Button
+                              <IconButton
+                                label={`Eliminar bloqueo ${item.reason || 'sin motivo'}`}
                                 variant="danger"
-                                isLoading={deletingItemId === item.id}
-                                onClick={() => handleDeleteTimeOff(item)}
-                                aria-label={`Eliminar bloqueo ${item.reason || 'sin motivo'}`}
+                                onClick={() =>
+                                  setConfirmState({
+                                    type: 'delete-time-off',
+                                    payload: item,
+                                    title: 'Eliminar bloqueo',
+                                    message: `¿Deseas eliminar el bloqueo "${item.reason || 'Sin motivo especificado'}"?`,
+                                    confirmLabel: 'Eliminar',
+                                    variant: 'danger',
+                                  })
+                                }
                               >
                                 <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                <span>Eliminar</span>
-                              </Button>
+                              </IconButton>
                             )}
                           </li>
                         ))}
@@ -797,6 +772,170 @@ export function BarbersPage() {
           </Card>
         </div>
       </div>
+
+      {/* Modal: Nuevo barbero */}
+      <Modal
+        isOpen={isBarberModalOpen}
+        onClose={() => setIsBarberModalOpen(false)}
+        title="Registrar nuevo barbero"
+        description="Crea la cuenta de acceso para el barbero en la sede principal."
+      >
+        <form onSubmit={handleCreateBarber} noValidate className="space-y-4">
+          <Input
+            label="Nombre completo"
+            value={barberForm.fullName}
+            onChange={(e) => setBarberForm((p) => ({ ...p, fullName: e.target.value }))}
+            error={barberFormErrors.fullName}
+            placeholder="Ej. Santiago Ríos"
+            required
+          />
+          <Input
+            label="Correo electrónico"
+            type="email"
+            value={barberForm.email}
+            onChange={(e) => setBarberForm((p) => ({ ...p, email: e.target.value }))}
+            error={barberFormErrors.email}
+            placeholder="santiago@dragonbarber.com"
+            required
+          />
+          <Input
+            label="Teléfono (opcional)"
+            type="tel"
+            value={barberForm.phone}
+            onChange={(e) => setBarberForm((p) => ({ ...p, phone: e.target.value }))}
+            error={barberFormErrors.phone}
+            placeholder="+57 300 000 0000"
+          />
+          <Input
+            label="Contraseña inicial"
+            type="password"
+            value={barberForm.password}
+            onChange={(e) => setBarberForm((p) => ({ ...p, password: e.target.value }))}
+            error={barberFormErrors.password}
+            placeholder="Mínimo 8 caracteres"
+            required
+          />
+
+          <div className="flex flex-wrap justify-end gap-3 pt-2">
+            <Button variant="secondary" onClick={() => setIsBarberModalOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" isLoading={savingBarber}>
+              Guardar barbero
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Agregar turno semanal */}
+      <Modal
+        isOpen={isScheduleModalOpen}
+        onClose={() => setIsScheduleModalOpen(false)}
+        title="Agregar turno semanal"
+        description="Puedes registrar varios turnos el mismo día para horarios partidos (mañana/tarde)."
+      >
+        <form onSubmit={handleCreateSchedule} noValidate className="space-y-4">
+          <Select
+            label="Día de la semana"
+            value={scheduleForm.dayOfWeek}
+            onChange={(e) => setScheduleForm((p) => ({ ...p, dayOfWeek: e.target.value }))}
+            error={scheduleFormErrors.dayOfWeek}
+          >
+            {DAY_OPTIONS.map((day) => (
+              <option key={day.value} value={day.value}>
+                {day.label}
+              </option>
+            ))}
+          </Select>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              label="Hora de inicio"
+              type="time"
+              value={scheduleForm.startTime}
+              onChange={(e) => setScheduleForm((p) => ({ ...p, startTime: e.target.value }))}
+              error={scheduleFormErrors.startTime}
+              required
+            />
+            <Input
+              label="Hora de fin"
+              type="time"
+              value={scheduleForm.endTime}
+              onChange={(e) => setScheduleForm((p) => ({ ...p, endTime: e.target.value }))}
+              error={scheduleFormErrors.endTime}
+              required
+            />
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 pt-2">
+            <Button variant="secondary" onClick={() => setIsScheduleModalOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" isLoading={savingSchedule}>
+              Guardar turno
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Registrar bloqueo */}
+      <Modal
+        isOpen={isTimeOffModalOpen}
+        onClose={() => setIsTimeOffModalOpen(false)}
+        title="Registrar bloqueo o descanso"
+        description="Este intervalo quedará bloqueado para nuevas citas en el motor de disponibilidad."
+      >
+        <form onSubmit={handleCreateTimeOff} noValidate className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              label="Desde"
+              type="datetime-local"
+              value={timeOffForm.startAt}
+              onChange={(e) => setTimeOffForm((p) => ({ ...p, startAt: e.target.value }))}
+              error={timeOffFormErrors.startAt}
+              required
+            />
+            <Input
+              label="Hasta"
+              type="datetime-local"
+              value={timeOffForm.endAt}
+              onChange={(e) => setTimeOffForm((p) => ({ ...p, endAt: e.target.value }))}
+              error={timeOffFormErrors.endAt}
+              required
+            />
+          </div>
+
+          <Input
+            label="Motivo (opcional)"
+            type="text"
+            placeholder="Ej. Almuerzo, permiso médico, capacitación"
+            value={timeOffForm.reason}
+            onChange={(e) => setTimeOffForm((p) => ({ ...p, reason: e.target.value }))}
+            error={timeOffFormErrors.reason}
+          />
+
+          <div className="flex flex-wrap justify-end gap-3 pt-2">
+            <Button variant="secondary" onClick={() => setIsTimeOffModalOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" isLoading={savingTimeOff}>
+              Registrar bloqueo
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Diálogo de confirmación */}
+      <ConfirmDialog
+        isOpen={Boolean(confirmState)}
+        onClose={() => setConfirmState(null)}
+        onConfirm={executeConfirmedAction}
+        title={confirmState?.title || ''}
+        message={confirmState?.message || ''}
+        confirmLabel={confirmState?.confirmLabel || 'Confirmar'}
+        variant={confirmState?.variant || 'danger'}
+        isLoading={confirmLoading}
+      />
     </AppLayout>
   )
 }
