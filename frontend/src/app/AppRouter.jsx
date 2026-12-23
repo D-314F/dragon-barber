@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthPage } from '@/features/auth/pages/AuthPage.jsx'
+import { BarbersPage } from '@/features/barbers/pages/BarbersPage.jsx'
 import { DashboardPage } from './DashboardPage.jsx'
 import { ProtectedRoute } from './ProtectedRoute.jsx'
 
@@ -13,6 +14,14 @@ export function AppRouter() {
           element={
             <ProtectedRoute>
               <DashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/barbers"
+          element={
+            <ProtectedRoute allowedRoles={['admin', 'barber']}>
+              <BarbersPage />
             </ProtectedRoute>
           }
         />
