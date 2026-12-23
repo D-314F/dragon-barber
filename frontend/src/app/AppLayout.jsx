@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import clsx from 'clsx'
 import { Home, LogOut, ShieldCheck, Users } from 'lucide-react'
-import dragonLogo from '@/assets/dragon-barber-logo.jpg'
+import dragonMark from '@/assets/dragon-barber-mark.jpg'
 import { useAuth } from '@/features/auth/hooks/useAuth.js'
 import { Button } from '@/shared/ui/index.js'
 
@@ -34,9 +34,9 @@ export function AppLayout({ children }) {
           <div className="flex items-center gap-6">
             <NavLink to="/" className="flex items-center gap-3 rounded-lg">
               <img
-                src={dragonLogo}
+                src={dragonMark}
                 alt="Dragon Barber"
-                className="h-12 w-auto rounded-lg border border-border-subtle object-cover"
+                className="h-12 w-12 rounded-xl border border-border-brand object-cover"
               />
               <div>
                 <p className="text-lg font-bold tracking-tight text-text-primary leading-tight">
