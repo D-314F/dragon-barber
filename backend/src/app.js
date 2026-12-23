@@ -6,6 +6,7 @@ import { query } from './config/db.js'
 import { env } from './config/env.js'
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
 import authRoutes from './modules/auth/auth.routes.js'
+import barbersRoutes from './modules/barbers/barbers.routes.js'
 
 export function createApp() {
   const app = express()
@@ -34,6 +35,7 @@ export function createApp() {
   })
 
   app.use('/api/auth', authRoutes)
+  app.use('/api/barbers', barbersRoutes)
 
   app.use(notFoundHandler)
   app.use(errorHandler)
