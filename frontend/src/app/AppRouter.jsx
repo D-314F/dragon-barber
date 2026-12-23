@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AppointmentsPage } from '@/features/appointments/pages/AppointmentsPage.jsx'
 import { AuthPage } from '@/features/auth/pages/AuthPage.jsx'
 import { BarbersPage } from '@/features/barbers/pages/BarbersPage.jsx'
 import { DashboardPage } from './DashboardPage.jsx'
@@ -14,6 +15,14 @@ export function AppRouter() {
           element={
             <ProtectedRoute>
               <DashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/appointments"
+          element={
+            <ProtectedRoute>
+              <AppointmentsPage />
             </ProtectedRoute>
           }
         />

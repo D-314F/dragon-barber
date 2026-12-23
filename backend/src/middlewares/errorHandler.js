@@ -52,6 +52,16 @@ export function errorHandler(err, _req, res, _next) {
     })
   }
 
+  // Violación de restricción EXCLUDE (doble reserva simultánea de barbero)
+  if (err?.code === '23P01') {
+    return res.status(409).json({
+      error: {
+        code: 'SLOT_UNAVAILABLE',
+        message: 'Este horario ya fue reservado. Selecciona otro espacio disponible.',
+      },
+    })
+  }
+
   console.error('Error no controlado:', err)
 
   return res.status(500).json({

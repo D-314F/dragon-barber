@@ -5,6 +5,7 @@ import helmet from 'helmet'
 import { query } from './config/db.js'
 import { env } from './config/env.js'
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
+import appointmentsRoutes from './modules/appointments/appointments.routes.js'
 import authRoutes from './modules/auth/auth.routes.js'
 import barbersRoutes from './modules/barbers/barbers.routes.js'
 
@@ -36,6 +37,7 @@ export function createApp() {
 
   app.use('/api/auth', authRoutes)
   app.use('/api/barbers', barbersRoutes)
+  app.use('/api/appointments', appointmentsRoutes)
 
   app.use(notFoundHandler)
   app.use(errorHandler)

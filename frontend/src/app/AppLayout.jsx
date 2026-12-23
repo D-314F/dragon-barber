@@ -21,7 +21,6 @@ const ROLE_LABELS = {
 
 const UPCOMING_NAV = [
   { label: 'Servicios', badge: 'Sprint 1', icon: Scissors },
-  { label: 'Agenda', badge: 'Sprint 2', icon: Calendar },
   { label: 'Clientes y Caja', badge: 'Sprint 3', icon: CreditCard },
 ]
 
@@ -70,6 +69,21 @@ export function AppLayout({ children }) {
             >
               <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Inicio</span>
+            </NavLink>
+
+            <NavLink
+              to="/appointments"
+              className={({ isActive }) =>
+                clsx(
+                  'touch-target flex items-center gap-3 rounded-xl px-4 text-sm font-medium transition-colors',
+                  isActive
+                    ? 'bg-brand-subtle text-brand-primary border border-border-brand'
+                    : 'text-text-secondary hover:bg-bg-elevated hover:text-text-primary border border-transparent'
+                )
+              }
+            >
+              <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Agenda</span>
             </NavLink>
 
             {canManageBarbers && (
@@ -185,7 +199,7 @@ export function AppLayout({ children }) {
         <div
           className={clsx(
             'grid gap-1.5',
-            canManageBarbers ? 'grid-cols-2' : 'grid-cols-1'
+            canManageBarbers ? 'grid-cols-3' : 'grid-cols-2'
           )}
         >
           <NavLink
@@ -193,7 +207,7 @@ export function AppLayout({ children }) {
             end
             className={({ isActive }) =>
               clsx(
-                'touch-target flex items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium transition-colors',
+                'touch-target flex items-center justify-center gap-1.5 rounded-xl px-3 text-xs sm:text-sm font-medium transition-colors',
                 isActive
                   ? 'bg-brand-primary text-text-on-brand font-semibold'
                   : 'text-text-secondary hover:bg-bg-elevated'
@@ -204,12 +218,27 @@ export function AppLayout({ children }) {
             <span>Inicio</span>
           </NavLink>
 
+          <NavLink
+            to="/appointments"
+            className={({ isActive }) =>
+              clsx(
+                'touch-target flex items-center justify-center gap-1.5 rounded-xl px-3 text-xs sm:text-sm font-medium transition-colors',
+                isActive
+                  ? 'bg-brand-primary text-text-on-brand font-semibold'
+                  : 'text-text-secondary hover:bg-bg-elevated'
+              )
+            }
+          >
+            <Calendar className="h-4 w-4" aria-hidden="true" />
+            <span>Agenda</span>
+          </NavLink>
+
           {canManageBarbers && (
             <NavLink
               to="/barbers"
               className={({ isActive }) =>
                 clsx(
-                  'touch-target flex items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium transition-colors',
+                  'touch-target flex items-center justify-center gap-1.5 rounded-xl px-3 text-xs sm:text-sm font-medium transition-colors',
                   isActive
                     ? 'bg-brand-primary text-text-on-brand font-semibold'
                     : 'text-text-secondary hover:bg-bg-elevated'
