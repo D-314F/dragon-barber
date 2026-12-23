@@ -4,7 +4,7 @@ import clsx from 'clsx'
 import { Eye, EyeOff, Lock, LogIn, UserPlus } from 'lucide-react'
 import barberToolsBg from '@/assets/barber-tools-bg.jpg'
 import dragonLogo from '@/assets/dragon-barber-logo.jpg'
-import { Button, Card, Input } from '@/shared/ui/index.js'
+import { Button, Card, Input, ThemeToggle } from '@/shared/ui/index.js'
 import { useAuth } from '../hooks/useAuth.js'
 import { loginSchema, registerSchema } from '../schemas/auth.schemas.js'
 
@@ -91,30 +91,34 @@ export function AuthPage() {
   }
 
   return (
-    <main className="relative min-h-screen bg-bg-app text-text-primary flex items-center justify-center p-4 sm:p-6 overflow-hidden">
+    <main className="relative min-h-screen bg-bg-app bg-ambient-glow text-text-primary flex items-center justify-center p-4 sm:p-6 overflow-hidden">
       <img
         src={barberToolsBg}
         alt=""
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-15"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-12"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-bg-app/80"
+        className="pointer-events-none absolute inset-0 bg-bg-app/75"
       />
 
-      <Card accent className="relative z-10 w-full max-w-md space-y-6">
+      <div className="fixed top-4 right-4 z-20">
+        <ThemeToggle compact />
+      </div>
+
+      <Card accent glass className="relative z-10 w-full max-w-md space-y-6 p-6 sm:p-8">
         <div className="text-center space-y-3">
           <img
             src={dragonLogo}
             alt="Logo oficial de Dragon Barber"
-            className="mx-auto h-28 w-auto rounded-xl border border-border-subtle object-cover"
+            className="mx-auto h-28 w-auto rounded-2xl border border-border-brand object-cover shadow-lg"
           />
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-text-primary">
+            <h1 className="font-display text-2xl font-bold tracking-[0.08em] text-text-primary">
               Dragon Barber
             </h1>
-            <p className="mt-1 text-sm text-text-muted">
+            <p className="mt-1.5 text-sm text-text-muted">
               {mode === 'login'
                 ? 'Inicia sesión para gestionar citas y servicios'
                 : 'Crea tu cuenta para agendar tu próxima cita'}
