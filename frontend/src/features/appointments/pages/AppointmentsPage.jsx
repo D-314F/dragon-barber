@@ -12,6 +12,7 @@ import {
 import { AppLayout } from '@/app/AppLayout.jsx'
 import { useAuth } from '@/features/auth/hooks/useAuth.js'
 import { listBarbersRequest } from '@/features/barbers/api/barbers.api.js'
+import { useTimeFormat } from '@/shared/time/useTimeFormat.js'
 import {
   Avatar,
   Button,
@@ -20,6 +21,7 @@ import {
   Input,
   Modal,
   Select,
+  TimeFormatToggle,
 } from '@/shared/ui/index.js'
 import {
   createAppointmentRequest,
@@ -31,7 +33,6 @@ import {
   updateAppointmentStatusRequest,
 } from '../api/appointments.api.js'
 import {
-  formatAppointmentDateTime,
   formatCopPrice,
   getTodayLocalDate,
   STAFF_TRANSITIONS,
@@ -49,7 +50,7 @@ function mapZodIssues(issues) {
   return errors
 }
 
-function SlotGrid({ slots, loading, selectedStartAt, onSelect, emptyText }) {
+function SlotGrid({ slots, loading, selectedStartAt, onSelect, emptyText, formatTime }) {
   if (loading) {
     return (
       <p className="rounded-xl border border-border-subtle bg-bg-elevated p-6 text-center text-sm text-text-muted">
@@ -67,7 +68,7 @@ function SlotGrid({ slots, loading, selectedStartAt, onSelect, emptyText }) {
   }
 
   return (
-    <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5">
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
       {slots.map((slot) => {
         const isSelected = selectedStartAt === slot.startAt
         return (
@@ -76,13 +77,13 @@ function SlotGrid({ slots, loading, selectedStartAt, onSelect, emptyText }) {
             type="button"
             onClick={() => onSelect(slot.startAt)}
             className={clsx(
-              'touch-target rounded-xl border text-sm font-semibold tabular-nums transition-colors cursor-pointer',
+              'touch-target rounded-xl border px-3 text-sm font-semibold tabular-nums transition-colors cursor-pointer whitespace-nowrap',
               isSelected
                 ? 'border-brand-primary bg-brand-primary text-text-on-brand'
                 : 'border-border-subtle bg-bg-elevated text-text-primary hover:border-border-brand hover:bg-brand-subtle'
             )}
           >
-            {slot.label}
+            {formatTime(slot.startAt)}
           </button>
         )
       })}
@@ -92,6 +93,7 @@ function SlotGrid({ slots, loading, selectedStartAt, onSelect, emptyText }) {
 
 export function AppointmentsPage() {
   const { user } = useAuth()
+  const { formatTime, formatDateTime: formatAppointmentDateTime } = useTimeFormat()
   const isClient = user?.role === 'client'
   const isAdmin = user?.role === 'admin'
   const isStaff = !isClient
@@ -572,14 +574,17 @@ export function AppointmentsPage() {
             <h3 className="text-sm font-semibold text-text-primary">Fecha y horario disponible</h3>
           </div>
 
-          <Input
-            label="Fecha"
-            type="date"
-            min={getTodayLocalDate()}
-            value={bookingDate}
-            onChange={(e) => updateBookingField(setBookingDate, e.target.value)}
-            containerClassName="max-w-xs"
-          />
+          <div className="flex flex-wrap items-end gap-3">
+            <Input
+              label="Fecha"
+              type="date"
+              min={getTodayLocalDate()}
+              value={bookingDate}
+              onChange={(e) => updateBookingField(setBookingDate, e.target.value)}
+              containerClassName="flex-1 min-w-44 max-w-xs"
+            />
+            <TimeFormatToggle compact />
+          </div>
 
           {bookingServiceId && bookingBarberId && bookingDate ? (
             <SlotGrid
@@ -587,6 +592,7 @@ export function AppointmentsPage() {
               loading={loadingSlots}
               selectedStartAt={bookingSlot}
               onSelect={setBookingSlot}
+              formatTime={formatTime}
               emptyText="No hay espacios libres para esa fecha. Prueba otro día o barbero."
             />
           ) : (
@@ -957,23 +963,28 @@ export function AppointmentsPage() {
         }
       >
         <form onSubmit={handleConfirmReschedule} className="space-y-5">
-          <Input
-            label="Nueva fecha"
-            type="date"
-            min={getTodayLocalDate()}
-            value={rescheduleDate}
-            onChange={(e) => {
-              setRescheduleDate(e.target.value)
-              setRescheduleSlot('')
-              setLoadingRescheduleSlots(true)
-            }}
-          />
+          <div className="flex flex-wrap items-end gap-3">
+            <Input
+              label="Nueva fecha"
+              type="date"
+              min={getTodayLocalDate()}
+              value={rescheduleDate}
+              onChange={(e) => {
+                setRescheduleDate(e.target.value)
+                setRescheduleSlot('')
+                setLoadingRescheduleSlots(true)
+              }}
+              containerClassName="flex-1 min-w-44"
+            />
+            <TimeFormatToggle compact />
+          </div>
 
           <SlotGrid
             slots={rescheduleSlots}
             loading={loadingRescheduleSlots}
             selectedStartAt={rescheduleSlot}
             onSelect={setRescheduleSlot}
+            formatTime={formatTime}
             emptyText="No hay horarios libres ese día para reprogramar."
           />
 

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { AppLayout } from '@/app/AppLayout.jsx'
 import { useAuth } from '@/features/auth/hooks/useAuth.js'
+import { useTimeFormat } from '@/shared/time/useTimeFormat.js'
 import {
   Avatar,
   Button,
@@ -21,6 +22,7 @@ import {
   SearchField,
   Select,
   StatusSwitch,
+  TimeFormatToggle,
 } from '@/shared/ui/index.js'
 import {
   createBarberRequest,
@@ -50,17 +52,9 @@ function mapZodIssues(issues) {
   return errors
 }
 
-function formatDateTime(isoString) {
-  const date = new Date(isoString)
-  if (Number.isNaN(date.getTime())) return isoString
-  return new Intl.DateTimeFormat('es-CO', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(date)
-}
-
 export function BarbersPage() {
   const { user } = useAuth()
+  const { formatHHMM, formatDateTime } = useTimeFormat()
   const isAdmin = user?.role === 'admin'
 
   const [barbers, setBarbers] = useState([])
@@ -598,10 +592,13 @@ export function BarbersPage() {
                   </div>
 
                   {canEditSelected && activeTab === 'schedules' && (
-                    <Button onClick={() => openScheduleModalForDay(1)}>
-                      <Plus className="h-4 w-4" aria-hidden="true" />
-                      <span>Agregar turno</span>
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <TimeFormatToggle compact />
+                      <Button onClick={() => openScheduleModalForDay(1)}>
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        <span>Agregar turno</span>
+                      </Button>
+                    </div>
                   )}
 
                   {canEditSelected && activeTab === 'time-off' && (
@@ -668,19 +665,19 @@ export function BarbersPage() {
                                   key={item.id}
                                   className="flex items-center justify-between gap-2 rounded-xl border border-border-brand bg-brand-subtle pl-3 pr-1 py-1"
                                 >
-                                  <span className="text-sm font-semibold text-brand-primary tabular-nums">
-                                    {item.startTime} – {item.endTime}
+                                  <span className="text-xs font-semibold text-brand-primary tabular-nums whitespace-nowrap">
+                                    {formatHHMM(item.startTime)} – {formatHHMM(item.endTime)}
                                   </span>
                                   {canEditSelected && (
                                     <IconButton
-                                      label={`Eliminar turno ${day.label} ${item.startTime} a ${item.endTime}`}
+                                      label={`Eliminar turno ${day.label} ${formatHHMM(item.startTime)} a ${formatHHMM(item.endTime)}`}
                                       variant="ghost"
                                       onClick={() =>
                                         setConfirmState({
                                           type: 'delete-schedule',
                                           payload: item,
                                           title: 'Eliminar turno',
-                                          message: `¿Seguro que deseas eliminar el turno del ${day.label} (${item.startTime} – ${item.endTime})?`,
+                                          message: `¿Seguro que deseas eliminar el turno del ${day.label} (${formatHHMM(item.startTime)} – ${formatHHMM(item.endTime)})?`,
                                           confirmLabel: 'Eliminar',
                                           variant: 'danger',
                                         })

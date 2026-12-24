@@ -11,7 +11,14 @@ import {
   Users,
 } from 'lucide-react'
 import { useAuth } from '@/features/auth/hooks/useAuth.js'
-import { Avatar, BrandMark, Button, IconButton, ThemeToggle } from '@/shared/ui/index.js'
+import {
+  Avatar,
+  BrandMark,
+  Button,
+  IconButton,
+  ThemeToggle,
+  TimeFormatToggle,
+} from '@/shared/ui/index.js'
 
 const ROLE_LABELS = {
   admin: 'Administrador',
@@ -131,7 +138,10 @@ export function AppLayout({ children }) {
         </nav>
 
         <div className="border-t border-border-subtle p-4 space-y-3">
-          <ThemeToggle />
+          <div className="space-y-2">
+            <ThemeToggle />
+            <TimeFormatToggle />
+          </div>
 
           <div className="rounded-xl border border-border-subtle bg-bg-elevated p-3 flex items-center gap-3">
             <Avatar name={user?.fullName} size="md" active />
@@ -165,6 +175,7 @@ export function AppLayout({ children }) {
         </NavLink>
 
         <div className="flex items-center gap-2">
+          <TimeFormatToggle compact />
           <ThemeToggle compact />
           <IconButton
             label="Cerrar sesión"
