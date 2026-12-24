@@ -14,6 +14,12 @@ import { useAuth } from '@/features/auth/hooks/useAuth.js'
 import { listBarbersRequest } from '@/features/barbers/api/barbers.api.js'
 import { useTimeFormat } from '@/shared/time/useTimeFormat.js'
 import {
+  showConfirmAlert,
+  showErrorAlert,
+  showSuccessAlert,
+  showWarningAlert,
+} from '@/shared/ui/alerts.js'
+import {
   Avatar,
   Button,
   Card,
@@ -280,6 +286,60 @@ export function AppointmentsPage() {
     }
   }
 
+  async function requestCloseManualModal() {
+    const hasDraft = Boolean(
+      bookingServiceId ||
+        bookingSlot ||
+        bookingNotes.trim() ||
+        selectedClientId ||
+        walkInForm.fullName.trim() ||
+        walkInForm.phone.trim() ||
+        walkInForm.email.trim()
+    )
+
+    if (!hasDraft) {
+      setIsManualModalOpen(false)
+      return
+    }
+
+    const shouldClose = await showConfirmAlert({
+      title: '¿Salir sin agendar?',
+      text: 'Tienes datos seleccionados en esta cita. Si sales ahora, se descartarán.',
+      confirmText: 'Sí, salir',
+      cancelText: 'Seguir agendando',
+      danger: true,
+    })
+
+    if (shouldClose) {
+      setBookingSlot('')
+      setBookingNotes('')
+      setWalkInForm({ fullName: '', phone: '', email: '' })
+      setWalkInErrors({})
+      setSelectedClientId('')
+      setIsManualModalOpen(false)
+    }
+  }
+
+  async function requestCloseRescheduleModal() {
+    if (!rescheduleSlot) {
+      setRescheduleTarget(null)
+      return
+    }
+
+    const shouldClose = await showConfirmAlert({
+      title: '¿Cancelar reprogramación?',
+      text: 'No se han guardado los cambios del nuevo horario.',
+      confirmText: 'Sí, salir',
+      cancelText: 'Seguir editando',
+      danger: true,
+    })
+
+    if (shouldClose) {
+      setRescheduleTarget(null)
+      setRescheduleSlot('')
+    }
+  }
+
   async function handleCreateBooking(event) {
     event.preventDefault()
     setErrorMessage('')
@@ -287,7 +347,9 @@ export function AppointmentsPage() {
     setWalkInErrors({})
 
     if (!bookingServiceId || !bookingBarberId || !bookingSlot) {
-      setErrorMessage('Selecciona servicio, barbero y un horario disponible.')
+      const msg = 'Selecciona servicio, barbero y un horario disponible.'
+      setErrorMessage(msg)
+      await showWarningAlert({ title: 'Faltan datos de la cita', text: msg })
       return
     }
 
@@ -301,7 +363,10 @@ export function AppointmentsPage() {
     if (isStaff) {
       if (clientMode === 'existing') {
         if (!selectedClientId) {
-          setErrorMessage('Selecciona un cliente registrado o cambia a cliente presencial.')
+          const msg =
+            'Selecciona un cliente registrado (arriba en el formulario) o cambia a "Cliente presencial".'
+          setErrorMessage(msg)
+          await showWarningAlert({ title: 'Falta elegir el cliente', text: msg })
           return
         }
         payload.clientId = selectedClientId
@@ -309,6 +374,10 @@ export function AppointmentsPage() {
         const parsed = walkInClientSchema.safeParse(walkInForm)
         if (!parsed.success) {
           setWalkInErrors(mapZodIssues(parsed.error.issues))
+          await showWarningAlert({
+            title: 'Revisa los datos del cliente',
+            text: 'Completa el nombre (y teléfono/correo válidos si los ingresas).',
+          })
           return
         }
         payload.walkInClient = parsed.data
@@ -318,21 +387,28 @@ export function AppointmentsPage() {
     setSubmittingBooking(true)
     try {
       const { appointment } = await createAppointmentRequest(payload)
+      const formattedWhen = formatAppointmentDateTime(appointment.startAt)
       setBookingSlot('')
       setBookingNotes('')
       setWalkInForm({ fullName: '', phone: '', email: '' })
       setSelectedClientId('')
       setIsManualModalOpen(false)
       setSuccessMessage(
-        `Cita agendada con ${appointment.barberName} (${formatAppointmentDateTime(appointment.startAt)}).`
+        `Cita agendada con ${appointment.barberName} (${formattedWhen}).`
       )
+      await showSuccessAlert({
+        title: '¡Cita agendada!',
+        text: `${appointment.serviceName} con ${appointment.barberName} el ${formattedWhen} (${formatCopPrice(appointment.priceCents)}).`,
+      })
       if (isClient) {
         setFilterDate('')
         setClientTab('list')
       }
       refreshAgenda()
     } catch (error) {
-      setErrorMessage(error.message || 'No se pudo agendar la cita')
+      const msg = error.message || 'No se pudo agendar la cita'
+      setErrorMessage(msg)
+      await showErrorAlert({ title: 'No se pudo agendar', text: msg })
       if (error.code === 'SLOT_UNAVAILABLE') {
         setLoadingSlots(true)
         setReloadTick((prev) => prev + 1)
@@ -943,7 +1019,7 @@ export function AppointmentsPage() {
       {/* Modal: Nueva cita manual (walk-in / teléfono) */}
       <Modal
         isOpen={isManualModalOpen}
-        onClose={() => setIsManualModalOpen(false)}
+        onClose={requestCloseManualModal}
         title="Registrar cita manual"
         description="Agenda un cliente registrado o presencial usando solo huecos libres reales."
         size="lg"
@@ -954,7 +1030,7 @@ export function AppointmentsPage() {
       {/* Modal: Reprogramar cita */}
       <Modal
         isOpen={Boolean(rescheduleTarget)}
-        onClose={() => setRescheduleTarget(null)}
+        onClose={requestCloseRescheduleModal}
         title="Reprogramar cita"
         description={
           rescheduleTarget
@@ -989,7 +1065,7 @@ export function AppointmentsPage() {
           />
 
           <div className="flex justify-end gap-3 pt-2">
-            <Button variant="secondary" onClick={() => setRescheduleTarget(null)}>
+            <Button variant="secondary" onClick={requestCloseRescheduleModal}>
               Cancelar
             </Button>
             <Button type="submit" isLoading={savingReschedule} disabled={!rescheduleSlot}>
