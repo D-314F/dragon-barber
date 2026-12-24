@@ -5,6 +5,7 @@ import helmet from 'helmet'
 import { query } from './config/db.js'
 import { env } from './config/env.js'
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
+import appointmentsRoutes from './modules/appointments/appointments.routes.js'
 import authRoutes from './modules/auth/auth.routes.js'
 import barbersRoutes from './modules/barbers/barbers.routes.js'
 
@@ -12,9 +13,21 @@ export function createApp() {
   const app = express()
 
   app.use(helmet())
+  const allowedOrigins = env.CORS_ORIGIN.split(',').map((item) => item.trim()).filter(Boolean)
+
   app.use(
     cors({
-      origin: env.CORS_ORIGIN,
+      origin(origin, callback) {
+        if (!origin) return callback(null, true)
+        if (allowedOrigins.includes(origin)) return callback(null, true)
+        if (
+          env.NODE_ENV === 'development' &&
+          /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)
+        ) {
+          return callback(null, true)
+        }
+        return callback(null, false)
+      },
       credentials: true,
     })
   )
@@ -36,6 +49,7 @@ export function createApp() {
 
   app.use('/api/auth', authRoutes)
   app.use('/api/barbers', barbersRoutes)
+  app.use('/api/appointments', appointmentsRoutes)
 
   app.use(notFoundHandler)
   app.use(errorHandler)

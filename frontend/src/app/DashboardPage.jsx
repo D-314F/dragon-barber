@@ -38,7 +38,8 @@ const ROADMAP_MODULES = [
     owner: 'LT (Fabián)',
     description: 'Cálculo real de espacios libres evitando cruces y dobles reservas.',
     icon: Calendar,
-    status: 'Sprint 2',
+    to: '/appointments',
+    status: 'Disponible',
   },
   {
     title: 'Clientes y Caja',
@@ -136,15 +137,13 @@ export function DashboardPage() {
                 </span>
               </div>
 
-              {isStaff && (
-                <Link
-                  to="/barbers"
-                  className="touch-target inline-flex items-center justify-center gap-2 rounded-xl bg-brand-primary px-5 text-sm font-semibold text-text-on-brand transition-colors hover:bg-brand-primary-hover"
-                >
-                  <span>Gestionar Barberos</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              )}
+              <Link
+                to="/appointments"
+                className="touch-target inline-flex items-center justify-center gap-2 rounded-xl bg-brand-primary px-5 text-sm font-semibold text-text-on-brand transition-colors hover:bg-brand-primary-hover"
+              >
+                <span>{isStaff ? 'Abrir Agenda' : 'Reservar cita'}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
             </div>
           </div>
         </Card>
